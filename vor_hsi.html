@@ -406,7 +406,7 @@
     <span class="ov" id="trk-overlay"><span class="ov-lbl" id="trk-lbl"></span> <span class="ov-val" id="trk-val">N↑</span></span>
     <!-- Radial (sólo modo VOR) -->
     <span class="ov" id="radial-overlay"><span class="ov-lbl">R</span> <span class="ov-val" id="radial-val">–––</span></span>
-    <span class="ov" id="app-ver">v6.04</span>
+    <span class="ov" id="app-ver">v6.05</span>
   </div>
 
   <!-- 55 % inferior: I1–I5 / D1–D5; el contenido de cada uno depende del modo (renderSlots) -->
@@ -2852,13 +2852,38 @@ function initHoldPress() {
   initLongPress('d5', () => !S.flpMode && S.holdMode, toggleHoldMode);
   initLongPress('d3', () => !S.flpMode && !S.holdMode && !!S.nav2, nav2Swap);
   initLongPress('i4', () => true, i4Swap);
+  initI4Toque();
 }
 
 // I4: CRONO o LOG. Mantener 1 s los intercambia; los dos siguen corriendo igual.
 // Toque: en CRONO, arranca / detiene / a cero; en LOG, pregunta si lo pone en cero.
+// v6.05: en el iPhone el toque corto sobre I4 no hacía nada (Arturo, vuelo del 17/12/2026, también
+// en tierra y en Safari sin datos guardados; el toque largo sí andaba, y los toques cortos de los
+// otros rectángulos también). Como no se sabe en qué paso se pierde, el toque corto lo resuelve el
+// primero que llegue de: pointerup, pointercancel, touchend, touchcancel o click. Los demás del mismo
+// toque se descartan (T4.hecho), así un toque nunca hace dos cosas. El toque largo sigue igual.
 try { S.i4Log = localStorage.getItem('vor_i4') === 'LOG'; } catch(e) { S.i4Log = false; }
-function i4Tap() {
+const T4 = { ult:0, hecho:false };        // ult: cuándo apoyó el dedo; hecho: este toque ya actuó
+function initI4Toque() {
+  const el = $('slot-i4');
+  const apoyar = () => { T4.ult = Date.now(); T4.hecho = false; };
+  const soltar = () => {
+    if (T4.hecho || !T4.ult || largo.i4) return;      // ya actuó, no hubo apoyo o fue toque largo
+    if (Date.now() - T4.ult >= 1000) return;          // largo: lo resuelve el intercambio
+    i4Accion();
+  };
+  el.addEventListener('pointerdown', apoyar);
+  el.addEventListener('touchstart', apoyar, { passive:true });
+  ['pointerup', 'pointercancel'].forEach(ev => el.addEventListener(ev, soltar));
+  ['touchend', 'touchcancel'].forEach(ev => el.addEventListener(ev, soltar, { passive:true }));
+}
+function i4Tap() {                                    // el click (slotTap)
   if (largo.i4) { largo.i4 = false; return; }
+  if (T4.hecho && Date.now() - T4.ult < 1500) return; // este toque ya actuó con el dedo
+  i4Accion();
+}
+function i4Accion() {
+  T4.hecho = true;
   if (S.i4Log) logReset(); else cronoTap();
 }
 function i4Swap() {
